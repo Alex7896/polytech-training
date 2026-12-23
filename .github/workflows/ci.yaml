@@ -1,10 +1,17 @@
 name: ci
 
-# Tests the Go services on every push and pull request.
+# Tests the Go services and validates Kubernetes manifests on every push and pull request.
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   go:
@@ -13,9 +20,9 @@ jobs:
       matrix:
         dir: [microservices/vote, microservices/worker, microservices/result]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ matrix.dir }}/go.mod
           cache-dependency-path: ${{ matrix.dir }}/go.sum
@@ -31,3 +38,13 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           go tool cover -func=coverage.out >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<SHA_CHECKOUT> # v7.0.1
+
+      - name: Validate manifests
+        run: |
+          docker run --rm -v "$PWD/k8s:/k8s:ro" \
+            ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary /k8s
